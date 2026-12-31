@@ -61,8 +61,8 @@
   <!-- 2) Autenticacao -->
   <div class="card">
     <h2>Autenticacao</h2>
-    <p>O endpoint MCP em <code>/mcp</code> utiliza autenticacao via cabecalho <code>X-API-Key</code> (o mesmo mecanismo gerenciado pelo <code>AuthMiddleware</code> e <code>verify_api_key</code>).</p>
-    <p>O valor do cabecalho deve ser uma das chaves configuradas na variavel de ambiente <code>TMPUP_API_KEYS</code> no servidor.</p>
+    <p>Em <code>/mcp</code> e <code>/mcp/</code>, use <code>X-API-Key: &lt;chave&gt;</code> ou <code>Authorization: Bearer &lt;chave&gt;</code> com uma chave de <code>TMPUP_API_KEYS</code>.</p>
+    <p>Em campos de token, use apenas a chave, sem o prefixo <code>Bearer</code>.</p>
   </div>
 
   <!-- 3) Exemplo de Configuracao -->
@@ -71,7 +71,7 @@
       <h2>Exemplo de Configuracao do Cliente MCP</h2>
       <button class="btn btn-icon" onclick="copyText(this, document.getElementById('jsonConfigPre').textContent)">&#128203; Copiar JSON</button>
     </div>
-    <p>Exemplo de configuracao de cliente MCP compativel com transporte HTTP:</p>
+    <p>Exemplo de configuracao de cliente MCP compativel com transporte HTTP.</p>
     <div class="code-block">
       <pre id="jsonConfigPre">{{JSON_CONFIG}}</pre>
     </div>

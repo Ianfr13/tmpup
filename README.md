@@ -61,13 +61,16 @@ npm start           # node dist/main.js (produção)
 | GET | `/mcp-setup` | Página com instruções de configuração do MCP |
 | POST | `/admin/set-all-infinite` | Marca todos os arquivos como "nunca expira" |
 
-Todas as rotas exigem sessão (cookie) ou `X-API-Key`, exceto `/health`, as rotas de auth e os prefixos `/d/`, `/v/`, `/t/`.
+Todas as rotas exigem sessão (cookie) ou `X-API-Key`, exceto `/health`, as rotas de auth e os prefixos `/d/`, `/v/`, `/t/`. Em `/mcp` e `/mcp/`, também é aceito Bearer.
 
 ## MCP
 
 Servidor MCP montado em `/mcp` (POST, Streamable HTTP, stateless), com as ferramentas
 `upload_file`, `list_files`, `get_file_info`, `extend_ttl`, `delete_file`, `create_folder`, `list_folders`, `get_folder_info`, `delete_folder`, `upload_folder` e `download_folder`.
-Clientes se autenticam com o header `X-API-Key: <chave de TMPUP_API_KEYS>`:
+Clientes se autenticam com o header `X-API-Key: <chave de TMPUP_API_KEYS>`.
+Em `/mcp` e `/mcp/`, também é aceito `Authorization: Bearer <chave de TMPUP_API_KEYS>`.
+Em campos de token, use apenas a chave, sem o prefixo `Bearer`.
+Exemplo com `X-API-Key`.
 
 ```json
 {
