@@ -29,6 +29,7 @@ import type { FastifyReply, FastifyRequest } from "fastify";
 import type {} from "@fastify/cookie";
 
 import { API_KEY_CLIENT, config } from "./config.js";
+import { logEvent } from "./logger.js";
 
 /** Serializer salt used by `itsdangerous.URLSafeTimedSerializer` by default. */
 const SERIALIZER_SALT = "itsdangerous";
@@ -400,6 +401,20 @@ export async function authHook(request: FastifyRequest, reply: FastifyReply): Pr
   // 2) X-API-Key (headless flow)
   if (verifyApiKey(request.headers)) {
     return;
+  }
+
+  const isMcp = pathname === "/mcp" || pathname === "/mcp/";
+  if (isMcp) {
+    const authorization = request.headers.authorization;
+    const bearer = /^Bearer +(\S+)$/i.exec(authorization ?? "");
+    if (bearer && verifyApiKey({ "x-api-key": bearer[1] })) {
+      logEvent("mcp_auth_success", { request_id: request.id, method: "bearer" });
+      return;
+    }
+    const method = authorization !== undefined
+      ? (/^Bearer(?:\s|$)/i.test(authorization) ? "bearer" : "other")
+      : (request.headers["x-api-key"] !== undefined ? "x-api-key" : "missing");
+    logEvent("mcp_auth_rejected", { request_id: request.id, method, err: "unauthorized" });
   }
 
   // 3) Browser -> login redirect; API client -> 401 JSON

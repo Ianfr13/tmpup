@@ -53,6 +53,7 @@ import {
 import { FileMetadata, extendFileTtl } from "../src/storage.js";
 import {
   authHeader,
+  TEST_API_KEY,
   httpCall,
   buildAuthenticatedServer,
   buildTestServer,
@@ -453,19 +454,81 @@ describe("mcp streamable http endpoint", () => {
  * real HTTP path (listen on an ephemeral port + fetch).
  */
 describe("MCP over real HTTP", () => {
-  it("serves initialize, tools/list and tools/call on the socket, and 405 for GET", async () => {
+  it("rejects invalid MCP credentials with safe auth method logs", async () => {
+    const app = await buildAuthenticatedServer();
+    const address = await app.listen({ host: "127.0.0.1", port: 0 });
+    try {
+      const cases: [Record<string, string>, string][] = [
+        [{ authorization: "Bearer wrong-key" }, "bearer"],
+        [{ authorization: `Bearer ${TEST_API_KEY.toUpperCase()}` }, "bearer"],
+        [{ authorization: "Bearer" }, "bearer"],
+        [{ authorization: "Bearer " }, "bearer"],
+        [{ authorization: `Bearer\t${TEST_API_KEY}` }, "bearer"],
+        [{ authorization: `Bearer ${TEST_API_KEY} extra` }, "bearer"],
+        [{ authorization: TEST_API_KEY }, "other"],
+        [{ authorization: `Basic ${TEST_API_KEY}` }, "other"],
+        [{ authorization: "" }, "other"],
+        [{ "x-api-key": "wrong-key" }, "x-api-key"],
+        [{ "x-api-key": "" }, "x-api-key"],
+        [{}, "missing"],
+      ];
+      for (const [headers, method] of cases) {
+        readOut();
+        const res = await httpCall(address + `/mcp/?key=${TEST_API_KEY}`, {
+          method: "POST", headers: { ...headers, "x-request-id": "untrusted-client-id" },
+        });
+        expect(res.status).toBe(401);
+        expect(JSON.parse(res.body.toString())).toEqual({
+          error: "unauthorized", detail: "Provide session cookie or X-API-Key header",
+        });
+        expect(captured.map((line) => JSON.parse(line))).toEqual([{
+          svc: "tmpup", event: "mcp_auth_rejected", err: "unauthorized", method,
+          request_id: expect.stringMatching(/^req-[a-z0-9]+$/),
+        }]);
+      }
+      useApiKeys();
+      const disabled = await httpCall(address + "/mcp", {
+        method: "POST", headers: { authorization: `Bearer ${TEST_API_KEY}` },
+      });
+      expect(disabled.status).toBe(401);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it.each(["/api/files", "/mcp-setup", "/mcp/extra", "/mcpx", "/MCP", "/mcp//"])(
+    "rejects the valid Bearer outside exact MCP routes at %s",
+    async (route) => {
+      const app = await buildAuthenticatedServer();
+      try {
+        const res = await app.inject({
+          method: "GET", url: route,
+          headers: { authorization: `Bearer ${TEST_API_KEY}` },
+        });
+        expect(res.statusCode).toBe(401);
+      } finally {
+        await app.close();
+      }
+    },
+  );
+
+  it.each([
+    { route: "/mcp", headers: authHeader() },
+    { route: "/mcp/", headers: { authorization: `bEaReR ${TEST_API_KEY}` } },
+    { route: "/mcp?client=test", headers: { authorization: `Bearer  ${TEST_API_KEY}` } },
+  ])("serves initialize, tools/list and tools/call on the socket at $route, and 405 for GET", async ({ route, headers }) => {
     const app = await buildAuthenticatedServer();
     const address = await app.listen({ host: "127.0.0.1", port: 0 });
     try {
       // node:http with agent:false instead of fetch: the global keep-alive
       // dispatcher would hold sockets open and stall app.close().
       const call = async (body: unknown) => {
-        const response = await httpCall(address + "/mcp", {
+        const response = await httpCall(address + route, {
           method: "POST",
           headers: {
             "content-type": "application/json",
             accept: "application/json, text/event-stream",
-            ...authHeader(),
+            ...headers,
           },
           body: JSON.stringify(body),
         });
@@ -487,6 +550,12 @@ describe("MCP over real HTTP", () => {
       });
       expect(initialize.status).toBe(200);
       expect((initialize.json.result as { serverInfo: { name: string } }).serverInfo.name).toBe("TmpUp");
+      if ("authorization" in headers) {
+        expect(captured.map((line) => JSON.parse(line))).toEqual([{
+          svc: "tmpup", event: "mcp_auth_success", method: "bearer",
+          request_id: expect.stringMatching(/^req-[a-z0-9]+$/),
+        }]);
+      }
 
       const tools = await call({ jsonrpc: "2.0", id: 2, method: "tools/list", params: {} });
       const names = (tools.json.result as { tools: { name: string }[] }).tools.map((t) => t.name);
